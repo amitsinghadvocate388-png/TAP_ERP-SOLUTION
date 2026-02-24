@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Stock Management</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrapper">
+
+
+<div class="sidebar">
+<h2>Joson ERP</h2>
+<a href="index.html">Dashboard</a>
+<a href="SalesOrder.html">Sales Order</a>
+<a href="invoice.html">Create Invoice</a>
+<a href="stock.html" class="active">Stock</a>
+<a href="report.html">Reports</a>
+</div>
+
+<div class="main">
+
+<h1>Stock Management</h1>
+
+<h3>Add Stock</h3>
+
+Item Name:
+<input type="text" id="itemName">
+
+Weight (Gram):
+<input type="number" id="weight">
+
+Scale (Default 400):
+<input type="number" id="scale" value="400">
+
+<button onclick="addStock()">Add Stock</button>
+
+<hr>
+
+<h3>Current Stock</h3>
+
+<table border="1" width="100%">
+<thead>
+<tr>
+<th>Item</th>
+<th>Gram</th>
+<th>Meter</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody id="stockTable"></tbody>
+</table>
+
+<hr>
+
+<h3>Backup & Restore</h3>
+<button onclick="backupData()">Backup Data</button>
+<input type="file" id="restoreFile" onchange="restoreData()">
+
+</div>
+
+<script>
+
+/* ================= SAFE GET ================= */
+
+function safeGet(key){
+try{
+let data = JSON.parse(localStorage.getItem(key));
+if(!Array.isArray(data)) return [];
+return data;
+}catch(e){
+return [];
+}
+}
+
+function getStock(){
+return safeGet("josonStock");
+}
+
+/* ================= ADD STOCK ================= */
+
+function addStock(){
+
+let item=document.getElementById("itemName").value.trim();
+let weight=parseFloat(document.getElementById("weight").value);
+let scale=parseFloat(document.getElementById("scale").value)||400;
+
+if(!item || isNaN(weight) || weight<=0 || isNaN(scale) || scale<=0){
+alert("Fill correct item, weight and scale");
+return;
+}
+
+/* Formula */
+let meter=(weight*100)/scale;
+
+let stock=getStock();
+
+/* Case-insensitive search */
+let found=stock.find(s=>s.item.toLowerCase()===item.toLowerCase());
+
+if(found){
+
+found.weight = Number(found.weight||0) + weight;
+found.meter  = Number(found.meter||0)  + meter;
+found.scale  = scale;
+
+}else{
+
+stock.push({
+item:item,
+weight:weight,
+meter:meter,
+scale:scale
+});
+
+}
+
+localStorage.setItem("josonStock",JSON.stringify(stock));
+
+document.getElementById("itemName").value="";
+document.getElementById("weight").value="";
+
+loadStock();
+}
+
+/* ================= DELETE ================= */
+
+function deleteStock(index){
+
+if(!confirm("Delete this item?")) return;
+
+let stock=getStock();
+stock.splice(index,1);
+
+localStorage.setItem("josonStock",JSON.stringify(stock));
+loadStock();
+}
+
+/* ================= LOAD STOCK ================= */
+
+function loadStock(){
+
+let stock=getStock();
+let html="";
+
+if(stock.length===0){
+
+html="<tr><td colspan='4'>No Stock Available</td></tr>";
+
+}else{
+
+stock.forEach((s,i)=>{
+
+let weight = Number(s.weight)||0;
+let meter  = Number(s.meter)||0;
+
+html+=`
+<tr>
+<td>${s.item}</td>
+<td>${weight.toFixed(2)}</td>
+<td>${meter.toFixed(2)}</td>
+<td><button onclick="deleteStock(${i})">Delete</button></td>
+</tr>`;
+});
+}
+
+document.getElementById("stockTable").innerHTML=html;
+}
+
+/* ================= BACKUP ================= */
+
+function backupData(){
+
+let data={
+orders: safeGet("josonOrders"),
+stock: safeGet("josonStock"),
+invoices: safeGet("josonInvoices")
+};
+
+let blob=new Blob([JSON.stringify(data)],{type:"application/json"});
+let a=document.createElement("a");
+a.href=URL.createObjectURL(blob);
+a.download="JosonERP_Full_Backup.json";
+a.click();
+}
+
+/* ================= RESTORE ================= */
+
+function restoreData(){
+
+let file=document.getElementById("restoreFile").files[0];
+if(!file)return;
+
+let reader=new FileReader();
+
+reader.onload=function(e){
+
+try{
+
+let data=JSON.parse(e.target.result);
+
+localStorage.setItem("josonStock",JSON.stringify(data.stock||[]));
+localStorage.setItem("josonInvoices",JSON.stringify(data.invoices||[]));
+localStorage.setItem("josonOrders",JSON.stringify(data.orders||[]));
+
+alert("Full Data Restored Successfully");
+location.reload();
+
+}catch(err){
+
+alert("Invalid Backup File");
+
+}
+};
+
+reader.readAsText(file);
+}
+
+/* ================= INIT ================= */
+
+window.onload=function(){
+loadStock();
+};
+
+</script>
+
+</body>
+</html>

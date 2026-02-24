@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Sales Reports</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="sidebar">
+<h2>Joson ERP</h2>
+<a href="index.html">Dashboard</a>
+<a href="SalesOrder.html">Sales Order</a>
+<a href="invoice.html" >Create Invoice</a>
+<a href="stock.html">Stock</a>
+<a href="report.html" class="active">Reports</a>
+</div>
+
+<div class="main">
+
+<h1>Sales Report</h1>
+
+<table border="1" width="100%">
+<thead>
+<tr>
+<th>Invoice No</th>
+<th>Date</th>
+<th>Party</th>
+<th>Total Meter</th>
+<th>Grand Total</th>
+</tr>
+</thead>
+<tbody id="reportTable"></tbody>
+</table>
+
+<br>
+
+<h3>Summary</h3>
+Total Invoices: <span id="totalInvoices">0</span><br>
+Total Meter Sold: <span id="totalMeter">0</span><br>
+Total Sales Amount: ₹ <span id="totalAmount">0</span><br>
+
+</div>
+
+<script>
+
+/* ================= SAFE GET ================= */
+
+function getInvoices(){
+try{
+let data = JSON.parse(localStorage.getItem("josonInvoices"));
+if(!Array.isArray(data)) return [];
+return data;
+}catch(e){
+return [];
+}
+}
+
+/* ================= LOAD REPORT ================= */
+
+function loadReport(){
+
+let invoices = getInvoices();
+
+/* Sort Latest First */
+invoices.sort((a,b)=> new Date(b.date) - new Date(a.date));
+
+let html="";
+let totalMeter=0;
+let totalAmount=0;
+let validInvoiceCount=0;
+
+if(invoices.length===0){
+
+html="<tr><td colspan='5'>No Sales Data Available</td></tr>";
+
+}else{
+
+invoices.forEach(inv=>{
+
+if(!inv.items || !Array.isArray(inv.items) || inv.items.length===0) return;
+
+let meterSum=0;
+let amountSum=0;
+
+inv.items.forEach(item=>{
+meterSum += Number(item.meter) || 0;
+amountSum += Number(item.amount) || 0;
+});
+
+totalMeter += meterSum;
+totalAmount += amountSum;
+validInvoiceCount++;
+
+html+=`
+<tr>
+<td>${inv.invoiceNo || "-"}</td>
+<td>${inv.date || "-"}</td>
+<td>${inv.party || "-"}</td>
+<td>${meterSum.toFixed(2)}</td>
+<td>₹ ${amountSum.toFixed(2)}</td>
+</tr>
+`;
+});
+}
+
+/* If after filtering nothing valid */
+if(validInvoiceCount===0){
+html="<tr><td colspan='5'>No Valid Sales Data Found</td></tr>";
+}
+
+document.getElementById("reportTable").innerHTML=html;
+
+document.getElementById("totalInvoices").innerText=validInvoiceCount;
+document.getElementById("totalMeter").innerText=totalMeter.toFixed(2);
+document.getElementById("totalAmount").innerText=totalAmount.toFixed(2);
+
+}
+
+/* ================= AUTO LOAD ================= */
+
+window.onload=function(){
+loadReport();
+};
+
+</script>
+
+</body>
+</html>

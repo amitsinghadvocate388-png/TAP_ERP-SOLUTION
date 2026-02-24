@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Joson ERP Luxury Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body{
+margin:0;
+font-family:Segoe UI;
+background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+color:white;
+}
+.sidebar{
+position:fixed;width:200px;height:100%;background:#111;padding-top:20px;
+}
+.sidebar h2{text-align:center;color:#00f2fe;}
+.sidebar a{display:block;color:white;padding:12px;text-decoration:none;}
+.sidebar a:hover{background:#00f2fe;color:black;}
+.main{margin-left:200px;padding:30px;}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-bottom:40px;}
+.card{
+background:rgba(255,255,255,0.1);padding:20px;border-radius:15px;text-align:center;
+backdrop-filter:blur(10px);box-shadow:0 10px 25px rgba(0,0,0,0.5);
+}
+.card div{font-size:28px;margin-top:10px;font-weight:bold;color:#00f2fe;}
+.chart-row{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:30px;}
+.chart-box{
+background:rgba(255,255,255,0.1);padding:20px;border-radius:15px;height:420px;
+}
+.chart-box canvas{width:100%!important;height:80%!important;}
+table{width:100%;border-collapse:collapse;margin-top:10px;}
+table th,table td{
+padding:8px;border:1px solid rgba(255,255,255,0.2);text-align:center;
+}
+table th{background:rgba(0,0,0,0.4);}
+</style>
+</head>
+
+<body>
+
+<div class="sidebar">
+<h2>Tap ERP</h2>
+<a href="index.html">Dashboard</a>
+<a href="SalesOrder.html">Sales Order</a>
+<a href="invoice.html">Create Invoice</a>
+<a href="stock.html">Stock</a>
+<a href="report.html">Reports</a>
+</div>
+
+<div class="main">
+<h1>Business Analytics Dashboard</h1>
+
+<div class="cards">
+<div class="card"><h3>Total Orders</h3><div id="totalOrders">0</div></div>
+<div class="card"><h3>Total Sold</h3><div id="totalSold">0</div></div>
+<div class="card"><h3>Current Stock</h3><div id="totalStock">0</div></div>
+<div class="card"><h3>Total Parties</h3><div id="totalParties">0</div></div>
+<div class="card"><h3>Pending Order</h3><div id="pendingOrder">0</div></div>
+</div>
+
+<div class="chart-row">
+<div class="chart-box"><h3>Party Wise Sale</h3><canvas id="partyChart"></canvas></div>
+<div class="chart-box"><h3>Stock vs Sold</h3><canvas id="stockChart"></canvas></div>
+</div>
+
+<div class="chart-box">
+<h3>Item Wise Performance</h3>
+<table>
+<thead><tr><th>Item</th><th>Total Order</th><th>Total Sold</th><th>Stock</th></tr></thead>
+<tbody id="itemPerformance"></tbody>
+</table>
+</div>
+
+<div class="chart-box">
+<h3>Item Wise Pending Orders</h3>
+<table>
+<thead><tr><th>Item</th><th>Ordered</th><th>Sold</th><th>Pending</th></tr></thead>
+<tbody id="pendingTable"></tbody>
+</table>
+</div>
+
+</div>
+
+<script>
+
+let partyChartInstance;
+let stockChartInstance;
+
+function safeGet(key){
+try{
+let data=JSON.parse(localStorage.getItem(key));
+return Array.isArray(data)?data:[];
+}catch(e){return [];}
+}
+
+function normalize(name){
+return (name||"").trim().toLowerCase();
+}
+
+function loadDashboard(){
+
+let orders=safeGet("josonOrders");
+let invoices=safeGet("josonInvoices");
+let stock=safeGet("josonStock");
+
+let totalSold=0;
+let partySummary={};
+let itemSold={};
+let itemOrder={};
+let itemStock={};
+let itemNameMap={};
+let allParties=new Set();
+
+/* ORDERS */
+orders.forEach(o=>{
+allParties.add(o.party);
+o.items?.forEach(i=>{
+let meter=i.meter?Number(i.meter):((Number(i.weight)||0)*100)/(Number(i.scale)||400);
+let key=normalize(i.item);
+itemNameMap[key]=i.item;
+itemOrder[key]=(itemOrder[key]||0)+meter;
+});
+});
+
+/* INVOICES */
+invoices.forEach(inv=>{
+allParties.add(inv.party);
+inv.items?.forEach(i=>{
+let meter=Number(i.meter)||0;
+totalSold+=meter;
+let key=normalize(i.item);
+itemNameMap[key]=i.item;
+partySummary[inv.party]=(partySummary[inv.party]||0)+meter;
+itemSold[key]=(itemSold[key]||0)+meter;
+});
+});
+
+/* STOCK */
+let currentStock=0;
+stock.forEach(s=>{
+let meter=Number(s.meter)||0;
+currentStock+=meter;
+let key=normalize(s.item);
+itemStock[key]=meter;
+itemNameMap[key]=s.item;
+});
+
+/* CARDS */
+let totalOrdered=Object.values(itemOrder).reduce((a,b)=>a+b,0);
+document.getElementById("totalOrders").innerText=totalOrdered.toFixed(2);
+document.getElementById("totalSold").innerText=totalSold.toFixed(2);
+document.getElementById("totalStock").innerText=currentStock.toFixed(2);
+document.getElementById("totalParties").innerText=allParties.size;
+document.getElementById("pendingOrder").innerText=(totalOrdered-totalSold).toFixed(2);
+
+/* CHARTS */
+if(partyChartInstance)partyChartInstance.destroy();
+if(stockChartInstance)stockChartInstance.destroy();
+
+partyChartInstance=new Chart(partyChart,{
+type:'bar',
+data:{labels:Object.keys(partySummary),
+datasets:[{data:Object.values(partySummary),backgroundColor:'#00f2fe'}]},
+options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}
+});
+
+stockChartInstance=new Chart(stockChart,{
+type:'pie',
+data:{labels:['Sold','Available'],
+datasets:[{data:[totalSold,currentStock],backgroundColor:['#ff4b2b','#00f2fe']}]},
+options:{responsive:true,maintainAspectRatio:false}
+});
+
+/* ITEM PERFORMANCE TABLE */
+let allItems=new Set([...Object.keys(itemOrder),...Object.keys(itemSold),...Object.keys(itemStock)]);
+let html="";
+allItems.forEach(key=>{
+html+=`<tr>
+<td>${itemNameMap[key]}</td>
+<td>${(itemOrder[key]||0).toFixed(2)}</td>
+<td>${(itemSold[key]||0).toFixed(2)}</td>
+<td>${(itemStock[key]||0).toFixed(2)}</td>
+</tr>`;
+});
+if(!html)html="<tr><td colspan='4'>No Data</td></tr>";
+itemPerformance.innerHTML=html;
+
+/* ✅ PENDING TABLE */
+let pendingHTML="";
+allItems.forEach(key=>{
+let ordered=itemOrder[key]||0;
+let sold=itemSold[key]||0;
+let pending=ordered-sold;
+if(pending<=0)return;
+pendingHTML+=`<tr>
+<td>${itemNameMap[key]}</td>
+<td>${ordered.toFixed(2)}</td>
+<td>${sold.toFixed(2)}</td>
+<td style="color:#ff4b2b;font-weight:bold">${pending.toFixed(2)}</td>
+</tr>`;
+});
+if(!pendingHTML)pendingHTML="<tr><td colspan='4'>No Pending Orders</td></tr>";
+pendingTable.innerHTML=pendingHTML;
+
+}
+
+window.onload=loadDashboard;
+window.addEventListener("storage",loadDashboard);
+
+</script>
+</body>
+</html>
